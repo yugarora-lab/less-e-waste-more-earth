@@ -302,7 +302,12 @@
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    const SUPABASE_URL = "PASTE_YOUR_SUPABASE_PROJECT_URL_HERE";
+    const SUPABASE_PUBLISHABLE_KEY = "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE";
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
     const menuBtn = document.getElementById('menuBtn');
     const navLinks = document.getElementById('navLinks');
     menuBtn.addEventListener('click', () => {
@@ -317,24 +322,63 @@
         menuBtn.textContent = '☰';
       });
     });
-    document.getElementById('pledgeForm').addEventListener('submit', event => {
+    const promiseList = document.getElementById('promiseList');
+    const emptyPromises = document.getElementById('emptyPromises');
+    const pledgeMessage = document.getElementById('pledge-message');
+    const pledgeForm = document.getElementById('pledgeForm');
+
+    function displayPromise(entry, addToTop = false) {
+      const item = document.createElement('li');
+      const person = document.createElement('strong');
+      person.textContent = entry.name;
+      item.appendChild(person);
+      item.appendChild(document.createTextNode(` — ${entry.promise}`));
+      if (addToTop) promiseList.prepend(item);
+      else promiseList.appendChild(item);
+      emptyPromises.hidden = promiseList.children.length > 0;
+    }
+
+    async function loadPromises() {
+      const { data, error } = await supabaseClient
+        .from('promises')
+        .select('id, name, promise, created_at')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) {
+        pledgeMessage.textContent = 'Could not load promises right now. Please refresh and try again.';
+        console.error('Could not load promises:', error.message);
+        return;
+      }
+      promiseList.replaceChildren();
+      data.forEach(entry => displayPromise(entry));
+      emptyPromises.hidden = data.length > 0;
+    }
+
+    pledgeForm.addEventListener('submit', async event => {
       event.preventDefault();
       const name = document.getElementById('pledgeName').value.trim();
       const promise = document.getElementById('pledgeText').value.trim();
-
-      if (name && promise) {
-        const item = document.createElement('li');
-        const person = document.createElement('strong');
-        person.textContent = name;
-        item.appendChild(person);
-        item.appendChild(document.createTextNode(` — ${promise}`));
-        document.getElementById('promiseList').prepend(item);
-        document.getElementById('emptyPromises').hidden = true;
-        document.getElementById('pledge-message').textContent =
-          `Thank you, ${name}! Your promise has been added. 🌱`;
-        event.target.reset();
+      const submitButton = pledgeForm.querySelector('button[type="submit"]');
+      if (!name || !promise) return;
+      submitButton.disabled = true;
+      pledgeMessage.textContent = 'Adding your promise...';
+      const { data, error } = await supabaseClient
+        .from('promises')
+        .insert([{ name, promise }])
+        .select('id, name, promise, created_at')
+        .single();
+      submitButton.disabled = false;
+      if (error) {
+        pledgeMessage.textContent = 'Sorry, your promise could not be saved. Please try again.';
+        console.error('Could not save promise:', error.message);
+        return;
       }
+      displayPromise(data, true);
+      pledgeMessage.textContent = `Thank you, ${name}! Your promise has been added. 🌱`;
+      pledgeForm.reset();
     });
+
+    loadPromises();
   </script>
 </body>
 </html>
