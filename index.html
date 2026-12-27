@@ -380,5 +380,206 @@
 
     loadPromises();
   </script>
+
+<style>
+  #ecoBotButton {
+    position: fixed; right: 22px; bottom: 22px; z-index: 9999;
+    background: #176b4a; color: white; border: 0;
+    border-radius: 50px; padding: 15px 21px;
+    font-size: 16px; font-weight: bold; cursor: pointer;
+    box-shadow: 0 5px 20px #0002;
+  }
+  #ecoBotBox {
+    display: none; position: fixed; right: 22px; bottom: 85px;
+    width: min(360px, calc(100vw - 30px)); height: 490px;
+    background: white; border: 1px solid #dcebe0;
+    border-radius: 18px; z-index: 9999;
+    box-shadow: 0 10px 40px #0003;
+    overflow: hidden; font-family: Arial, sans-serif;
+  }
+  #ecoBotHeader {
+    background: #176b4a; color: white; padding: 15px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: bold;
+  }
+  #ecoBotClose {
+    background: transparent; color: white; border: 0;
+    font-size: 22px; cursor: pointer;
+  }
+  #ecoBotMessages {
+    height: 345px; overflow-y: auto; padding: 13px;
+    background: #f4faf5;
+  }
+  .eco-message {
+    padding: 10px 12px; border-radius: 13px;
+    margin-bottom: 10px; max-width: 90%;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    font-size: 14px;
+  }
+  .eco-user { background: #d9efdf; margin-left: auto; }
+  .eco-ai { background: white; border: 1px solid #e0ebe3; }
+  #ecoBotStatus {
+    padding: 7px 12px; font-size: 12px; color: #176b4a;
+    background: #fff;
+  }
+  #ecoBotForm {
+    display: flex; gap: 7px; padding: 10px;
+    border-top: 1px solid #e0ebe3;
+  }
+  #ecoBotInput {
+    flex: 1; min-width: 0; padding: 11px;
+    border: 1px solid #ccdcd0; border-radius: 20px;
+    font-size: 14px;
+  }
+  #ecoBotSend {
+    border: 0; border-radius: 20px; padding: 0 15px;
+    background: #176b4a; color: white; cursor: pointer;
+  }
+  #ecoBotSend:disabled { opacity: .5; cursor: not-allowed; }
+</style>
+
+<button id="ecoBotButton">🌱 Ask EcoBot</button>
+
+<div id="ecoBotBox">
+  <div id="ecoBotHeader">
+    <span>🌱 EcoBot AI</span>
+    <button id="ecoBotClose" aria-label="Close chat">×</button>
+  </div>
+
+  <div id="ecoBotMessages">
+    <div class="eco-message eco-ai">
+      Hi! I'm EcoBot 🌍 Ask me anything about e-waste,
+      recycling, repairing gadgets or protecting the environment!
+    </div>
+  </div>
+
+  <div id="ecoBotStatus">Preparing EcoBot...</div>
+
+  <form id="ecoBotForm">
+    <input id="ecoBotInput" placeholder="Ask me something..." autocomplete="off" />
+    <button id="ecoBotSend" type="submit" disabled>Send</button>
+  </form>
+</div>
+
+<script type="module">
+  const button = document.getElementById("ecoBotButton");
+  const box = document.getElementById("ecoBotBox");
+  const close = document.getElementById("ecoBotClose");
+  const form = document.getElementById("ecoBotForm");
+  const input = document.getElementById("ecoBotInput");
+  const send = document.getElementById("ecoBotSend");
+  const messages = document.getElementById("ecoBotMessages");
+  const status = document.getElementById("ecoBotStatus");
+
+  let engine = null;
+  let loading = false;
+  let busy = false;
+  const history = [{
+    role: "system",
+    content: "You are EcoBot, a friendly educational assistant on a school e-waste awareness website. Answer questions about electronic waste, recycling, repairing, reusing devices, sustainability and environmental protection. Keep answers clear, accurate and suitable for students. If asked about unrelated topics, politely explain that you specialise in e-waste and the environment. Never pretend to know facts you are unsure about."
+  }];
+
+  button.addEventListener("click", () => {
+    box.style.display = "block";
+    button.style.display = "none";
+    input.focus();
+    startEngine();
+  });
+
+  close.addEventListener("click", () => {
+    box.style.display = "none";
+    button.style.display = "block";
+  });
+
+  function addMessage(text, type) {
+    const item = document.createElement("div");
+    item.className = "eco-message " + type;
+    item.textContent = text;
+    messages.appendChild(item);
+    messages.scrollTop = messages.scrollHeight;
+    return item;
+  }
+
+  async function startEngine() {
+    if (engine || loading) return;
+    loading = true;
+
+    try {
+      if (!navigator.gpu) {
+        throw new Error("WebGPU is not available in this browser.");
+      }
+
+      const { CreateMLCEngine } =
+        await import("https://esm.run/@mlc-ai/web-llm");
+
+      status.textContent = "Downloading EcoBot AI model... Please wait.";
+
+      engine = await CreateMLCEngine(
+        "Qwen2.5-0.5B-Instruct-q4f16_1",
+        {
+          initProgressCallback: (progress) => {
+            status.textContent =
+              progress.text || "Loading EcoBot AI...";
+          }
+        }
+      );
+
+      status.textContent = "EcoBot is ready! 🌱";
+      send.disabled = false;
+
+    } catch (error) {
+      console.error("EcoBot loading error:", error);
+      status.textContent =
+        "Could not load AI: " + error.message;
+      addMessage(
+        "Sorry! EcoBot couldn't start. Check your internet connection and browser compatibility.",
+        "eco-ai"
+      );
+    } finally {
+      loading = false;
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const question = input.value.trim();
+    if (!question || !engine || busy) return;
+
+    busy = true;
+    send.disabled = true;
+    input.value = "";
+
+    addMessage(question, "eco-user");
+    history.push({ role: "user", content: question });
+
+    const reply = addMessage("Thinking... 🌱", "eco-ai");
+
+    try {
+      const result = await engine.chat.completions.create({
+        messages: history,
+        temperature: 0.6,
+        max_tokens: 250
+      });
+
+      const answer =
+        result.choices[0]?.message?.content ||
+        "Sorry, I couldn't create an answer.";
+
+      reply.textContent = answer;
+      history.push({ role: "assistant", content: answer });
+
+    } catch (error) {
+      console.error("EcoBot reply error:", error);
+      reply.textContent = "Sorry! Something went wrong. Please try again.";
+      history.pop();
+    } finally {
+      busy = false;
+      send.disabled = false;
+      input.focus();
+      messages.scrollTop = messages.scrollHeight;
+    }
+  });
+</script>
 </body>
 </html>
