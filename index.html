@@ -515,7 +515,7 @@
       status.textContent = "Downloading EcoBot AI model... Please wait.";
 
       engine = await CreateMLCEngine(
-        "Qwen2.5-0.5B-Instruct-q4f16_1",
+        "Llama-3.2-1B-Instruct-q4f16_1-MLC",
         {
           initProgressCallback: (progress) => {
             status.textContent =
